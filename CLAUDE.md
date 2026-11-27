@@ -7,7 +7,7 @@ Offline Russian voice commands: TV remote mic → Android accessibility service 
 ```bash
 python3 -m unittest discover -s server                     # tests
 cd server && mypy --strict asr_server.py commands.py && ruff check .
-app/build.sh                                               # javac + d8 must pass; keep javac -Xlint:all and doclint clean
+app/build.sh                                               # javac (-Xlint:all, doclint for public/protected, -Werror) + d8 must pass
 ```
 
 Release: push a `v*` tag → `.github/workflows/release.yml` builds and signs `skazhi.apk` (secrets `KEYSTORE_B64`, `KS_PASS`) and attaches it to a GitHub release. Locally `build.sh` signs with the debug key, so a release APK won't install over a local build without `adb uninstall ru.home.skazhi`.
