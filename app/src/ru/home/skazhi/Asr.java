@@ -54,14 +54,13 @@ public final class Asr {
     }
 
     /**
-     * Fetches the voice-button scancode configured on the server.
+     * Fetches the app config from the server: {@code trigger_scan_code} and {@code buttons}.
      *
      * @param server base URL
-     * @return the scancode, or {@code -1} if the server is unreachable
+     * @return the {@code /config} reply, or {@code null} if the server is unreachable
      */
-    public static int triggerScanCode(String server) {
-        JSONObject o = call(server + "/config", null, 3000);
-        return o == null ? -1 : o.optInt("trigger_scan_code", -1);
+    public static JSONObject config(String server) {
+        return call(server + "/config", null, 3000);
     }
 
     /** POSTs {@code body} (or GETs if {@code null}) and parses the JSON reply; {@code null} on any failure. */

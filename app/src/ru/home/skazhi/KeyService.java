@@ -10,7 +10,13 @@ import android.util.Log;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 import android.widget.Toast;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
  * The whole app: an accessibility service that turns the remote's voice button into
@@ -26,11 +32,17 @@ import java.util.List;
  * <p>The key is NOT consumed ({@link #onKeyEvent} returns {@code false}): the firmware
  * streams the remote audio only while it thinks its own assistant is listening; that
  * (disabled) XiaoAI assistant then fails harmlessly.
+ *
+ * <p>Other remote buttons can be bound to actions in the server's commands.json
+ * ({@code buttons}); those keys are consumed and their action runs with no voice.
  */
 public class KeyService extends AccessibilityService
         implements SharedPreferences.OnSharedPreferenceChangeListener {
     static final String TAG = "skazhi";
-    /** Shared preferences file: {@code server} (base URL) and {@code trigger_scan_code}. */
+    /**
+     * Shared preferences file: {@code server} (base URL), {@code trigger_scan_code} and
+     * {@code buttons} (the server's buttons JSON array, cached so they work with the server down).
+     */
     static final String PREFS = "skazhi";
     /** Scancode of the voice button on the Xiaomi remote, used until the server says otherwise. */
     static final int DEFAULT_SCAN_CODE = 63;
@@ -39,6 +51,7 @@ public class KeyService extends AccessibilityService
     private volatile boolean recording;
     private volatile String server;
     private volatile int triggerScan = DEFAULT_SCAN_CODE;
+    private volatile Map<Integer, Asr.Result> buttons = Collections.emptyMap();
     private SharedPreferences prefs;
     private Discovery discovery;
     private Handler main;
@@ -57,7 +70,8 @@ public class KeyService extends AccessibilityService
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         server = prefs.getString("server", null);
         triggerScan = prefs.getInt("trigger_scan_code", DEFAULT_SCAN_CODE);
-        Log.i(TAG, "remembered server=" + server + " scan=" + triggerScan);
+        buttons = parseButtons(prefs.getString("buttons", "[]"));
+        Log.i(TAG, "remembered server=" + server + " scan=" + triggerScan + " buttons=" + buttons);
         prefs.registerOnSharedPreferenceChangeListener(this);
         discovery = new Discovery(this, this::onServerFound);
         discovery.start();
@@ -77,27 +91,64 @@ public class KeyService extends AccessibilityService
             refreshConfig();
         } else if ("trigger_scan_code".equals(key)) {
             triggerScan = p.getInt(key, DEFAULT_SCAN_CODE);
+        } else if ("buttons".equals(key)) {
+            buttons = parseButtons(p.getString(key, "[]"));
+            Log.i(TAG, "buttons=" + buttons);
         }
     }
 
-    /** Fetches the button scancode from the server, off the calling thread. */
+    /**
+     * Fetches the voice scancode and the bound buttons from the server, off the calling
+     * thread. An unreachable server leaves the cached config as it is.
+     */
     private void refreshConfig() {
         String s = server;
         if (s == null) return;
         new Thread(() -> {
-            int scan = Asr.triggerScanCode(s);
-            if (scan > 0) prefs.edit().putInt("trigger_scan_code", scan).apply();
+            JSONObject c = Asr.config(s);
+            if (c == null) return;
+            SharedPreferences.Editor ed = prefs.edit();
+            int scan = c.optInt("trigger_scan_code", -1);
+            if (scan > 0) ed.putInt("trigger_scan_code", scan);
+            JSONArray b = c.optJSONArray("buttons");  // absent on an older server
+            ed.putString("buttons", b == null ? "[]" : b.toString()).apply();
         }, "skazhi-config").start();
     }
 
+    /** Scancode to action from the cached {@code buttons} JSON; broken JSON gives no buttons. */
+    private static Map<Integer, Asr.Result> parseButtons(String json) {
+        Map<Integer, Asr.Result> m = new HashMap<>();
+        try {
+            JSONArray a = new JSONArray(json);
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                m.put(o.getInt("scan_code"), new Asr.Result(o));
+            }
+        } catch (JSONException e) {
+            Log.e(TAG, "bad buttons config: " + json, e);
+            return Collections.emptyMap();
+        }
+        return m;
+    }
+
     /**
-     * Starts recording on voice-button down and hands the result to a worker thread on
-     * button up. The firmware repeats key-down while the button is held; only the first
-     * one counts.
+     * A bound button runs its action on the first key-down and is consumed. The voice
+     * button starts recording on key-down and hands the result to a worker thread on
+     * key-up. The firmware repeats key-down while a button is held; only the first one counts.
      *
-     * @return always {@code false}, so the firmware keeps streaming the remote mic
+     * @return {@code true} for a bound button; {@code false} for the voice button, so the
+     *     firmware keeps streaming the remote mic, and for everything else
      */
     @Override protected boolean onKeyEvent(KeyEvent e) {
+        Asr.Result bound = buttons.get(e.getScanCode());
+        if (bound != null) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                Log.i(TAG, "button " + e.getScanCode() + " -> " + bound);
+                try { run(bound); } catch (Exception ex) { Log.e(TAG, "run " + bound, ex); toast("Ошибка: " + bound); }
+                refreshConfig();  // an edited commands.json applies from the next press
+            }
+            return true;
+        }
         if (e.getScanCode() != triggerScan) return false;
         if (e.getAction() == KeyEvent.ACTION_DOWN) {
             if (!recording) { recording = true; recorder.start(); Log.i(TAG, "listening..."); }
@@ -120,6 +171,7 @@ public class KeyService extends AccessibilityService
             return;
         }
         Log.i(TAG, "heard='" + r.text + "' free='" + r.free + "' -> " + r);
+        refreshConfig();  // the server is up: pick up an edited commands.json
         if (r.action == null) { toast(r.free.isEmpty() ? "Не расслышал" : "Не понял: " + r.free); return; }
         try { run(r); } catch (Exception e) { Log.e(TAG, "run " + r, e); toast("Ошибка: " + r); }
     }
