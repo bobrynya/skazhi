@@ -153,7 +153,21 @@ the rest of the phrase as a search query.
 Phrases must use words from the Vosk model's vocabulary: Vosk silently drops
 unknown words. For example, «спотифай» isn't in it, so it's written as «спот и
 фай». `trigger_scan_code` is the voice button's scancode (63 here; find yours
-with `adb shell getevent -l`).
+with `adb shell getevent`: it prints codes in hex, `003f` = 63).
+
+### Buttons
+
+`buttons` binds other remote buttons to the same actions, no voice needed:
+
+```json
+"buttons": [ { "scan_code": 41, "launch": "top.rootu.lampa" } ]
+```
+
+Here the TV button (scancode 41, otherwise unused on this remote) opens Lampa.
+A bound button is taken over by skazhi: the TV no longer sees it. The bindings
+are cached on the TV, so they work while the server is down; an edit reaches the
+TV on the next button press or voice command. A button can't reuse the voice
+button's scancode.
 
 ## Tested on
 

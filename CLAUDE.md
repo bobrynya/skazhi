@@ -15,7 +15,7 @@ Release: push a `v*` tag → `.github/workflows/release.yml` builds and signs `s
 ## Protocol (server ↔ app)
 
 - `GET /health` → `{"ok": true}`
-- `GET /config` → `{"trigger_scan_code": 63}`
+- `GET /config` → `{"trigger_scan_code": 63, "buttons": [{"scan_code": 41, "action": "launch", "arg": "top.rootu.lampa"}]}`; the app caches it in prefs and re-fetches after each bound-button press and voice command
 - `POST /recognize` (raw PCM 16 kHz mono s16le, ≤60 s) → `{"text", "free", "action", "arg", "query"}`; 400 on bad input
 - Server announces `_skazhi._tcp` over mDNS (python-zeroconf); app finds it with NsdManager. Manual fallback: `adb shell am broadcast -n ru.home.skazhi/.SetServer --es url http://<ip>:2700` (receiver protected by `android.permission.DUMP`, i.e. adb only).
 - Commands live only on the server (`commands.json`, reloaded on mtime change; a broken edit keeps the last good config). The app only executes actions: `launch`, `search`, `volume`, `key`, `global`.
@@ -33,6 +33,7 @@ Release: push a `v*` tag → `.github/workflows/release.yml` builds and signs `s
 
 **Audio**
 - The remote mic is only `AUDIO_SOURCE_VOICE_RECOGNITION` (6), only while the button is held. `MIC` gives the TV's own near-silent mic. No explicit device selection — the firmware routes it.
+- The TV key on the new Xiaomi remote is scanCode 41 with `KEYCODE_UNKNOWN`: the system ignores it, but the accessibility key filter still gets it, so it's safe to bind and consume.
 - The voice key (scanCode 63 on Xiaomi) must NOT be consumed (`onKeyEvent` returns false), or the firmware stops streaming.
 - BLE audio arrives in bursts: the recorder pads gaps with silence by wall clock; plain reads squash speech.
 - On-device Vosk broke the TV's video pipeline — that's why recognition is on a separate server.
