@@ -2,6 +2,9 @@
   "trigger_scan_code": 63,
   "launch_verbs": ["запусти", "открой", "включи"],
   "search": { "prefixes": ["найди", "найти", "поищи"], "package": "top.rootu.lampa" },
+  "buttons": [
+    { "scan_code": 41, "launch": "top.rootu.lampa" }
+  ],
   "commands": [
     { "phrases": ["ютуб"], "launch": "com.google.android.youtube.tv" },
     { "phrases": ["лампу", "лампа"], "launch": "top.rootu.lampa" },

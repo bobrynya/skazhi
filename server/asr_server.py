@@ -73,7 +73,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/health":
             self._json(200, {"ok": True})
         elif self.path == "/config":
-            self._json(200, {"trigger_scan_code": commands.get().trigger_scan_code})
+            self._json(200, commands.get().config())
         else:
             self._json(404, {"error": "not found"})
 

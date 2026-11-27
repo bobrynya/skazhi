@@ -10,6 +10,11 @@ A command is ``{"phrases": [...], <action>: <arg>}`` with exactly one action:
 
 The optional ``search`` block turns "<prefix> <anything>" into a search intent
 for ``search.package`` with the rest of the phrase as the query.
+
+The optional ``buttons`` list binds remote buttons to actions without voice:
+``{"scan_code": 41, <action>: <arg>}``, same actions as commands. The app gets
+them from ``/config`` and consumes those keys, so a button can't reuse the
+voice button's ``trigger_scan_code``.
 """
 
 import json
@@ -50,6 +55,23 @@ def norm(s: str | None) -> str:
     return " ".join(s.split())
 
 
+def _action(entry: dict[str, Any]) -> tuple[str, str]:
+    """Validate the single action of a command or button.
+
+    Raises:
+        ValueError: No action, several actions, or a bad argument.
+    """
+    actions = [a for a in ACTIONS if a in entry]
+    if len(actions) != 1:
+        raise ValueError(f"needs exactly one action of {ACTIONS}: {entry}")
+    action = actions[0]
+    arg = entry[action]
+    allowed = ARGS[action]
+    if not isinstance(arg, str) or not arg or (allowed is not None and arg not in allowed):
+        raise ValueError(f"bad {action} argument {arg!r}, allowed: {sorted(allowed or ['<any>'])}")
+    return action, arg
+
+
 class Commands:
     """A parsed and validated commands.json."""
 
@@ -72,14 +94,7 @@ class Commands:
         self._phrases: list[tuple[str, Hit]] = []  # (normalized phrase, hit), longest first
         grammar: list[str] = []
         for c in root.get("commands", []):
-            actions = [a for a in ACTIONS if a in c]
-            if len(actions) != 1:
-                raise ValueError(f"command needs exactly one action of {ACTIONS}: {c}")
-            action = actions[0]
-            arg = c[action]
-            allowed = ARGS[action]
-            if not isinstance(arg, str) or not arg or (allowed is not None and arg not in allowed):
-                raise ValueError(f"bad {action} argument {arg!r}, allowed: {sorted(allowed or ['<any>'])}")
+            action, arg = _action(c)
             for raw in (p.lower() for p in c["phrases"]):
                 # The grammar keeps the raw spelling: the model vocabulary has "вперёд", not "вперед".
                 self._phrases.append((norm(raw), Hit(action, arg)))
@@ -91,6 +106,28 @@ class Commands:
         # [unk] lets out-of-grammar speech stay unknown instead of snapping to a command.
         self.grammar: str = json.dumps([*grammar, "[unk]"], ensure_ascii=False)
         """Vosk grammar: a JSON array of every phrase."""
+
+        self._buttons: list[tuple[int, str, str]] = []  # (scan code, action, arg)
+        for b in root.get("buttons", []):
+            scan = b.get("scan_code")
+            if type(scan) is not int or scan <= 0:  # type(): bool is an int subclass
+                raise ValueError(f"button scan_code must be a positive integer: {b}")
+            if scan == self.trigger_scan_code:
+                raise ValueError(f"button {scan} is the voice button (trigger_scan_code): {b}")
+            if any(scan == s for s, _, _ in self._buttons):
+                raise ValueError(f"button {scan} is bound twice: {b}")
+            self._buttons.append((scan, *_action(b)))
+
+    def config(self) -> dict[str, Any]:
+        """What the app needs before recording: the ``/config`` reply.
+
+        Returns:
+            ``{"trigger_scan_code": int, "buttons": [{"scan_code", "action", "arg"}, ...]}``.
+        """
+        return {
+            "trigger_scan_code": self.trigger_scan_code,
+            "buttons": [{"scan_code": s, "action": a, "arg": g} for s, a, g in self._buttons],
+        }
 
     def match(self, text: str, free: str) -> Hit | None:
         """Find the command for an utterance.

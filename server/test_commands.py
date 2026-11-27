@@ -100,6 +100,40 @@ class ValidationTest(unittest.TestCase):
         self.assertIsNone(c.match("", "найди матрица"))
 
 
+class ButtonsTest(unittest.TestCase):
+    def test_config_lists_buttons(self) -> None:
+        c = make({"trigger_scan_code": 63, "buttons": [{"scan_code": 41, "launch": "top.rootu.lampa"}]})
+        self.assertEqual(
+            c.config(),
+            {"trigger_scan_code": 63, "buttons": [{"scan_code": 41, "action": "launch", "arg": "top.rootu.lampa"}]},
+        )
+
+    def test_no_buttons_is_empty_list(self) -> None:
+        self.assertEqual(make({}).config(), {"trigger_scan_code": 63, "buttons": []})
+
+    def test_voice_scancode_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "voice"):
+            make({"trigger_scan_code": 63, "buttons": [{"scan_code": 63, "launch": "x"}]})
+
+    def test_duplicate_scancode_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "twice"):
+            make({"buttons": [{"scan_code": 41, "launch": "x"}, {"scan_code": 41, "global": "home"}]})
+
+    def test_bad_scancode_rejected(self) -> None:
+        for bad in (0, -1, "41", None, True):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "scan_code"):
+                make({"buttons": [{"scan_code": bad, "launch": "x"}]})
+
+    def test_bad_action_rejected(self) -> None:
+        for b in (
+            {"scan_code": 41},
+            {"scan_code": 41, "volume": "loud"},
+            {"scan_code": 41, "launch": "x", "global": "home"},
+        ):
+            with self.subTest(b=b), self.assertRaises(ValueError):
+                make({"buttons": [b]})
+
+
 class ShippedConfigTest(unittest.TestCase):
     def test_repo_commands_json_is_valid(self) -> None:
         c = Commands((Path(__file__).parent / "commands.json").read_text(encoding="utf-8"))
