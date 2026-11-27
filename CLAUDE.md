@@ -15,7 +15,7 @@ Release: push a `v*` tag → `.github/workflows/release.yml` builds and signs `s
 ## Protocol (server ↔ app)
 
 - `GET /health` → `{"ok": true}`
-- `GET /config` → `{"trigger_scan_code": 63, "buttons": [{"scan_code": 41, "action": "launch", "arg": "top.rootu.lampa"}]}`; the app caches it in prefs and re-fetches after each bound-button press and voice command
+- `GET /config` → `{"trigger_scan_code": 63, "buttons": [{"scan_code": 41, "action": "launch", "arg": "top.rootu.lampa"}]}`; the app caches it in prefs and re-fetches it after each bound-button press and each voice command the server answered
 - `POST /recognize` (raw PCM 16 kHz mono s16le, ≤60 s) → `{"text", "free", "action", "arg", "query"}`; 400 on bad input
 - Server announces `_skazhi._tcp` over mDNS (python-zeroconf); app finds it with NsdManager. Manual fallback: `adb shell am broadcast -n ru.home.skazhi/.SetServer --es url http://<ip>:2700` (receiver protected by `android.permission.DUMP`, i.e. adb only).
 - Commands live only on the server (`commands.json`, reloaded on mtime change; a broken edit keeps the last good config). The app only executes actions: `launch`, `search`, `volume`, `key`, `global`.

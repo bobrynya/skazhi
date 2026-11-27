@@ -165,8 +165,9 @@ with `adb shell getevent`: it prints codes in hex, `003f` = 63).
 
 Here the TV button (scancode 41, otherwise unused on this remote) opens Lampa.
 A bound button is taken over by skazhi: the TV no longer sees it. The bindings
-are cached on the TV, so they work while the server is down; an edit reaches the
-TV on the next button press or voice command. A button can't reuse the voice
+are cached on the TV, so they work while the server is down. An edit reaches the
+TV after the next voice command or press of an already bound button (a newly
+added button starts working from the press after that). A button can't reuse the voice
 button's scancode.
 
 ## Tested on

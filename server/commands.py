@@ -85,7 +85,10 @@ class Commands:
             ValueError: The JSON is malformed or a command is invalid.
         """
         root: dict[str, Any] = json.loads(text)
-        self.trigger_scan_code: int = int(root.get("trigger_scan_code", 63))
+        trigger = root.get("trigger_scan_code", 63)
+        if type(trigger) is not int or trigger <= 0:  # type(): bool is an int subclass
+            raise ValueError(f"trigger_scan_code must be a positive integer: {trigger!r}")
+        self.trigger_scan_code: int = trigger
         verbs: list[str] = root.get("launch_verbs", [])
         search = root.get("search")
         self._search_package: str | None = search["package"] if search else None
@@ -108,7 +111,10 @@ class Commands:
         """Vosk grammar: a JSON array of every phrase."""
 
         self._buttons: list[tuple[int, str, str]] = []  # (scan code, action, arg)
-        for b in root.get("buttons", []):
+        buttons = root.get("buttons", [])
+        if not isinstance(buttons, list) or not all(isinstance(b, dict) for b in buttons):
+            raise ValueError(f"buttons must be a list of objects: {buttons!r}")
+        for b in buttons:
             scan = b.get("scan_code")
             if type(scan) is not int or scan <= 0:  # type(): bool is an int subclass
                 raise ValueError(f"button scan_code must be a positive integer: {b}")

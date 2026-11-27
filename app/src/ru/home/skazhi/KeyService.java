@@ -14,6 +14,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -51,7 +52,10 @@ public class KeyService extends AccessibilityService
     private volatile boolean recording;
     private volatile String server;
     private volatile int triggerScan = DEFAULT_SCAN_CODE;
+    /** Bound remote buttons: scancode to action. Replaced whole, never mutated. */
     private volatile Map<Integer, Asr.Result> buttons = Collections.emptyMap();
+    /** A config fetch is in flight. */
+    private final AtomicBoolean refreshing = new AtomicBoolean();
     private SharedPreferences prefs;
     private Discovery discovery;
     private Handler main;
@@ -99,23 +103,33 @@ public class KeyService extends AccessibilityService
 
     /**
      * Fetches the voice scancode and the bound buttons from the server, off the calling
-     * thread. An unreachable server leaves the cached config as it is.
+     * thread. An unreachable server leaves the cached config as it is. Only one fetch runs
+     * at a time, so an older reply can't overwrite a newer one; a call during a fetch is dropped.
      */
     private void refreshConfig() {
         String s = server;
-        if (s == null) return;
+        if (s == null || !refreshing.compareAndSet(false, true)) return;
         new Thread(() -> {
-            JSONObject c = Asr.config(s);
-            if (c == null) return;
-            SharedPreferences.Editor ed = prefs.edit();
-            int scan = c.optInt("trigger_scan_code", -1);
-            if (scan > 0) ed.putInt("trigger_scan_code", scan);
-            JSONArray b = c.optJSONArray("buttons");  // absent on an older server
-            ed.putString("buttons", b == null ? "[]" : b.toString()).apply();
+            try {
+                JSONObject c = Asr.config(s);
+                if (c == null) return;
+                SharedPreferences.Editor ed = prefs.edit();
+                int scan = c.optInt("trigger_scan_code", -1);
+                if (scan > 0) ed.putInt("trigger_scan_code", scan);
+                JSONArray b = c.optJSONArray("buttons");  // absent on an older server
+                ed.putString("buttons", b == null ? "[]" : b.toString()).apply();
+            } finally {
+                refreshing.set(false);
+            }
         }, "skazhi-config").start();
     }
 
-    /** Scancode to action from the cached {@code buttons} JSON; broken JSON gives no buttons. */
+    /**
+     * Builds the scancode-to-action map from the cached {@code buttons} JSON.
+     *
+     * @param json the server's {@code buttons} array, as a string
+     * @return scancode to action; empty if the JSON is broken
+     */
     private static Map<Integer, Asr.Result> parseButtons(String json) {
         Map<Integer, Asr.Result> m = new HashMap<>();
         try {
@@ -140,22 +154,26 @@ public class KeyService extends AccessibilityService
      *     firmware keeps streaming the remote mic, and for everything else
      */
     @Override protected boolean onKeyEvent(KeyEvent e) {
-        Asr.Result bound = buttons.get(e.getScanCode());
-        if (bound != null) {
-            if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
-                Log.i(TAG, "button " + e.getScanCode() + " -> " + bound);
-                try { run(bound); } catch (Exception ex) { Log.e(TAG, "run " + bound, ex); toast("Ошибка: " + bound); }
-                refreshConfig();  // an edited commands.json applies from the next press
+        // The voice button first: a binding must never take it over.
+        if (e.getScanCode() == triggerScan) {
+            if (e.getAction() == KeyEvent.ACTION_DOWN) {
+                if (!recording) { recording = true; recorder.start(); Log.i(TAG, "listening..."); }
+            } else if (e.getAction() == KeyEvent.ACTION_UP) {
+                if (recording) { recording = false; new Thread(this::finish, "skazhi-finish").start(); }
             }
-            return true;
+            return false;
         }
-        if (e.getScanCode() != triggerScan) return false;
-        if (e.getAction() == KeyEvent.ACTION_DOWN) {
-            if (!recording) { recording = true; recorder.start(); Log.i(TAG, "listening..."); }
-        } else if (e.getAction() == KeyEvent.ACTION_UP) {
-            if (recording) { recording = false; new Thread(this::finish, "skazhi-finish").start(); }
+        Asr.Result bound = buttons.get(e.getScanCode());
+        if (bound == null) return false;
+        if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+            Log.i(TAG, "button " + e.getScanCode() + " -> " + bound);
+            // Off the key filter: the system waits ~500 ms for our answer and passes the key on after that.
+            main.post(() -> {
+                try { run(bound); } catch (Exception ex) { Log.e(TAG, "run " + bound, ex); toast("Ошибка: " + bound); }
+            });
+            refreshConfig();  // an edited commands.json applies from the next press
         }
-        return false;
+        return true;
     }
 
     /** Worker thread: stop recording, send to the server, run its answer. Reports failures as toasts. */

@@ -124,6 +124,18 @@ class ButtonsTest(unittest.TestCase):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "scan_code"):
                 make({"buttons": [{"scan_code": bad, "launch": "x"}]})
 
+    def test_bad_trigger_scancode_rejected(self) -> None:
+        # 0 would make the app keep its old voice scancode, which a button could then take over
+        for bad in (0, -1, True):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "trigger_scan_code"):
+                make({"trigger_scan_code": bad, "buttons": [{"scan_code": 63, "launch": "x"}]})
+
+    def test_malformed_buttons_rejected(self) -> None:
+        # ValueError keeps the last good config on a hot reload; TypeError would surface as HTTP 500
+        for bad in (None, {"scan_code": 41, "launch": "x"}, [None], ["x"], [[41]]):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "buttons"):
+                make({"buttons": bad})
+
     def test_bad_action_rejected(self) -> None:
         for b in (
             {"scan_code": 41},
