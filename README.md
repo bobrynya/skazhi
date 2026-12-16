@@ -26,7 +26,7 @@ Button codes and microphone routing vary by TV.
 ## Install
 
 1. Enable network debugging on the TV. Install Android platform tools (`adb`) on your computer.
-2. Build the APK as below, or use an [on-device release](https://github.com/bobrynya/skazhi/releases) when available. **v0.1.0 uses the previous architecture.**
+2. Download the latest [skazhi.apk](https://github.com/bobrynya/skazhi/releases/latest/download/skazhi.apk) or [build it yourself](#build-and-test).
 3. Run this from the checkout, substituting your TV's ADB address. Accept the debugging prompt on the TV.
 
 ```sh
@@ -47,11 +47,12 @@ release within 10 seconds. Disable network debugging after setup.
 
 An APK signed with the same key can update the existing app in place. Local
 debug and published builds use different keys. Uninstalling clears app settings,
-so keep your custom JSON before switching keys. The new APK starts with its
-bundled settings and never connects to the old service. Copy your custom
-entries into the new template before importing. In particular, keep the new
-separate `mute` and `unmute` entries. Older files used `mute` for both phrases
-because it used to toggle the sound.
+so keep your custom JSON before switching keys.
+
+Speech recognition runs on the TV starting with v0.2.0. If you're upgrading
+from v0.1.0, copy your custom entries into the [bundled template](app/commands.json)
+before importing. Keep `mute` and `unmute` separate. In v0.1.0, `mute` toggled
+the sound in both directions.
 
 ## Customize commands and buttons
 
@@ -125,7 +126,8 @@ receives the query through an explicit Android intent.
 на самом телевизоре. Модель и команды уже внутри APK. Google и отдельный
 компьютер для распознавания не нужны.
 
-Включи сетевую отладку, установи приложение через `app/deploy.sh` и дождись
+Скачай [skazhi.apk](https://github.com/bobrynya/skazhi/releases/latest/download/skazhi.apk),
+включи сетевую отладку, установи приложение через `app/deploy.sh` и дождись
 загрузки модели. Зажми микрофон на пульте, скажи «открой ютуб» и отпусти.
 «Найди матрица» откроет поиск в Lampa. Кнопка TV запускает Lampa без голоса.
 Свои команды можно загрузить через `app/configure.sh`. После настройки выключи ADB.

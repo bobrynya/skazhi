@@ -17,7 +17,7 @@ import java.io.ByteArrayOutputStream;
  */
 public class Recorder {
     static final String TAG = "skazhi";
-    /** Sample rate expected by the server, Hz. */
+    /** Sample rate expected by the speech model, in Hz. */
     static final int RATE = 16000;
     /** Bytes per second of 16-bit mono audio at {@link #RATE}. */
     static final int BYTES_PER_SEC = RATE * 2;
