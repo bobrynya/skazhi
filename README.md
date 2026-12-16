@@ -48,8 +48,10 @@ release within 10 seconds. Disable network debugging after setup.
 An APK signed with the same key can update the existing app in place. Local
 debug and published builds use different keys. Uninstalling clears app settings,
 so keep your custom JSON before switching keys. The new APK starts with its
-bundled settings and never connects to the old service. Import any custom
-commands and button bindings with the script below.
+bundled settings and never connects to the old service. Copy your custom
+entries into the new template before importing. In particular, keep the new
+separate `mute` and `unmute` entries. Older files used `mute` for both phrases
+because it used to toggle the sound.
 
 ## Customize commands and buttons
 

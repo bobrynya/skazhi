@@ -49,6 +49,7 @@ public final class CommandsTest {
                 base.replace("\"up\"", "true"), base.replace("\"phrases\"", "\"words\"")}) {
             reject(bad);
         }
+        reject(base.replace("\"volume\":\"up\"", "\"key\":\"KEYCODE_MEDIA_PUASE\""));
         String button = "{\"scan_code\":41,\"global\":\"home\"}";
         for (String field : new String[]{"\"trigger_scan_code\":true", "\"trigger_scan_code\":-1",
                 "\"search\":{}", "\"buttons\":null", "\"buttons\":[null]",

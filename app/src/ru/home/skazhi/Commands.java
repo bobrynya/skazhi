@@ -76,7 +76,11 @@ final class Commands {
     private static List<String> words(JSONArray values) throws JSONException {
         List<String> result = new ArrayList<>();
         if (values.length() == 0) throw new JSONException("Empty phrase list");
-        for (int i = 0; i < values.length(); i++) result.add(string(norm(string(values.get(i)))));
+        for (int i = 0; i < values.length(); i++) {
+            String phrase = norm(string(values.get(i)));
+            if (phrase.isEmpty()) throw new JSONException("Empty phrase");
+            result.add(phrase);
+        }
         return result;
     }
 
@@ -89,7 +93,8 @@ final class Commands {
             if (result != null) throw new JSONException("Multiple actions");
             if (name.equals("volume") && !arg.matches("up|down|mute|unmute")
                     || name.equals("global") && !arg.matches("home|back|lock")
-                    || name.equals("key") && !arg.matches("KEYCODE_MEDIA_[A-Z_]+")) {
+                    || name.equals("key") && !arg.matches(
+                            "KEYCODE_MEDIA_(PLAY|PAUSE|PLAY_PAUSE|STOP|NEXT|PREVIOUS|REWIND|RECORD|FAST_FORWARD)")) {
                 throw new JSONException("Invalid " + name);
             }
             result = new Hit(name, arg, null);
