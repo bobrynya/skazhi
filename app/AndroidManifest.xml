@@ -2,18 +2,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="ru.home.skazhi">
   <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="34"/>
   <uses-permission android:name="android.permission.RECORD_AUDIO"/>
-  <uses-permission android:name="android.permission.INTERNET"/>
   <queries>
-    <!-- any launchable app: the command list lives on the server and may name any package -->
+    <!-- Local command bindings can target any launchable app. -->
     <intent><action android:name="android.intent.action.MAIN"/></intent>
   </queries>
-  <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:banner="@drawable/banner" android:usesCleartextTraffic="true">
+  <application android:label="@string/app_name" android:icon="@mipmap/ic_launcher" android:banner="@drawable/banner" android:allowBackup="false" android:extractNativeLibs="true">
     <service android:name=".KeyService" android:exported="true"
              android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
       <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
       <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility_service_config"/>
     </service>
-    <!-- adb-only fallback when mDNS doesn't work; DUMP is held by the adb shell, not by apps -->
-    <receiver android:name=".SetServer" android:exported="true" android:permission="android.permission.DUMP"/>
+    <!-- Only the ADB shell and privileged apps can replace local commands. -->
+    <receiver android:name=".SetCommands" android:exported="true" android:permission="android.permission.DUMP"/>
   </application>
 </manifest>
