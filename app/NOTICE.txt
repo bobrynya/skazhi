@@ -1,0 +1,12 @@
+skazhi includes the following components:
+
+sherpa-onnx 1.13.8 (k2-fsa), Apache License 2.0
+https://github.com/k2-fsa/sherpa-onnx
+Small Zipformer RU, ONNX export dated 2024-09-18 (Alpha Cephei), Apache License 2.0
+https://huggingface.co/alphacep/vosk-model-small-ru
+Kotlin standard library 2.2.21 (JetBrains), Apache License 2.0
+https://github.com/JetBrains/kotlin
+ONNX Runtime (Microsoft), MIT
+https://github.com/microsoft/onnxruntime
+
+See Apache-2.0.txt, ORT-LICENSE.txt and ORT-NOTICES.txt in the APK assets.

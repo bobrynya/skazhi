@@ -1,198 +1,133 @@
 <p align="center"><img src="art/icon-256.png" width="128" alt="skazhi logo"></p>
-
 <h1 align="center">skazhi</h1>
+<p align="center"><b>Offline Russian voice commands for Android TV</b><br>
+Hold the microphone button, say «запусти ютуб» and release it.</p>
 
-<p align="center">
-  <b>Offline Russian voice control for an Android TV without Google</b><br>
-  Hold the remote's mic button, say «запусти ютуб» — YouTube opens.
-</p>
+**skazhi** runs entirely on the TV. One APK includes the speech model, command
+list and remote button bindings. It needs no Google services, root, account or
+internet permission. Apps you open, including the search app, may use the network.
 
-<p align="center">
-  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue">
-  <img alt="Android TV" src="https://img.shields.io/badge/Android%20TV-9%2B-3DDC84?logo=android&logoColor=white">
-  <img alt="Vosk" src="https://img.shields.io/badge/STT-Vosk%20(offline)-6D3BFF">
-  <img alt="Raspberry Pi" src="https://img.shields.io/badge/server-Raspberry%20Pi-C51A4A?logo=raspberrypi&logoColor=white">
-</p>
+Built for a Xiaomi TV with Chinese firmware and a Bluetooth voice remote.
+Requires Android 9+ and firmware that exposes the remote's microphone to apps.
+Button codes and microphone routing vary by TV.
 
-China-firmware Xiaomi TVs ship without Google services, so the remote's voice
-button does nothing useful outside China. **skazhi** («скажи», "say") brings it
-back: it uses the **remote's own microphone**, recognizes speech **offline** on a
-Raspberry Pi in your home network, and runs the command on the TV.
+## Try it
 
-No Google, no cloud, no API keys, no root. Audio never leaves your LAN.
-
-## What you can say
-
-| Say | Does |
+| Say or press | Result |
 |---|---|
-| «запусти / открой / включи **ютуб**» | opens YouTube (any app — configurable) |
-| «включи **музыку**», «запусти **спотифай**» | opens Spotify |
-| «**громче**», «**тише**», «**выключи звук**» | volume up / down / mute |
-| «**пауза**», «**продолжи**», «**дальше**», «**предыдущий**» | media keys for the current player |
-| «**домой**», «**назад**» | Home / Back |
-| «**найди** реквием по мечте» | opens Lampa search with the title |
-| «**выключи телевизор**» | puts the TV to sleep |
+| «запусти ютуб», «открой лампу», «включи музыку» | Launch YouTube, Lampa or Spotify |
+| «найди матрица», «найди ютуб» | Search for the title in Lampa |
+| «громче», «тише» | Change volume by three steps |
+| «выключи звук», «включи звук» | Mute or unmute |
+| «пауза», «продолжи», «дальше», «предыдущий» | Send media keys |
+| «домой», «назад», «выключи телевизор» | Home, Back or Lock screen |
+| TV button | Open Lampa without speaking |
 
-All phrases live in [`server/commands.json`](server/commands.json) on the server: edit, save, done.
+## Install
 
-## How it works
+1. Enable network debugging on the TV. Install Android platform tools (`adb`) on your computer.
+2. Build the APK as below, or use an [on-device release](https://github.com/bobrynya/skazhi/releases) when available. **v0.1.0 uses the previous architecture.**
+3. Run this from the checkout, substituting your TV's ADB address. Accept the debugging prompt on the TV.
 
-```
- hold mic button        record while held             server (e.g. a Pi)
- ┌──────────┐  BLE   ┌───────────────────┐  PCM     ┌──────────────────────┐
- │  remote  │ ─────▶ │ TV: skazhi        │ ───────▶ │ Vosk: grammar + free │
- └──────────┘        │ (accessibility    │          │ transcripts, matched │
-                     │  service)         │ ◀─────── │ to commands.json     │
-                     └───────────────────┘  action  └──────────────────────┘
-                       │                    ◀── found over mDNS (_skazhi._tcp)
-                       ▼
-            launch app · volume · media key · home/back · Lampa search
+```sh
+app/deploy.sh <tv-ip>:5555 path/to/skazhi.apk
 ```
 
-- **[app/](app)** — a tiny Android accessibility service (no UI, ~350 lines of
-  Java, built without Gradle). It finds the server on the LAN by itself, records
-  the remote mic while the voice button is held, sends the audio and runs the
-  action the server answers with. Nothing to configure on the TV.
-- **[server/](server)** — a small Python HTTP server around
-  [Vosk](https://alphacephei.com/vosk/). It transcribes twice — restricted to the
-  command phrases (near perfect on short commands) and free-form (for «найди
-  ‹title›») — matches the result against `commands.json` and announces itself
-  over mDNS.
+The script grants microphone access and enables the accessibility service
+alongside existing services. There is no launcher or setup screen. The service
+filters remote keys and can launch apps and perform system actions. It does
+not request access to window content.
 
-### The non-obvious bits
+Give the model time to load after installation or a service restart. On the
+tested TV that took about 17 seconds on the home screen and longer during
+playback. Button bindings work while it loads. Hold the mic key, speak, then
+release within 10 seconds. Disable network debugging after setup.
 
-- The remote mic reaches apps as **`AUDIO_SOURCE_VOICE_RECOGNITION`**, and only
-  while the button is held. The TV's own far-field mic (`MIC`) is nearly silent.
-- The remote streams audio over BLE in **bursts**. Plain `AudioRecord` reads
-  squash speech in time and wreck recognition, so the recorder pads the gaps
-  with silence by wall clock.
-- The key is **not consumed**: the firmware keeps streaming audio only while it
-  thinks its own assistant is listening. The (unavailable) XiaoAI assistant then
-  fails silently.
-- Recognition runs **on the Pi**, not the TV: on-device Vosk broke this TV's
-  video pipeline.
-- Speech is transcribed **twice**: with a grammar of the command phrases (short
-  commands come out near perfect) and free-form, because a movie title for
-  «найди …» can't be in any grammar.
-- Lampa's `SEARCH` intent filter has no `CATEGORY_DEFAULT`, so the search intent
-  is resolved and started explicitly with a `query` extra.
+### Upgrading
 
-## Setup
+An APK signed with the same key can update the existing app in place. Local
+debug and published builds use different keys. Uninstalling clears app settings,
+so keep your custom JSON before switching keys. The new APK starts with its
+bundled settings and never connects to the old service. Import any custom
+commands and button bindings with the script below.
 
-You need: the TV with network debugging (ADB) enabled, a Raspberry Pi or any
-Linux box on the same LAN, and `adb` on your computer.
+## Customize commands and buttons
 
-### 1. Server (Raspberry Pi)
+Copy [app/commands.json](app/commands.json), edit the copy and send the complete
+file to the TV. The update takes effect without restarting or rebuilding.
+A rejected configuration leaves the previous bindings in place.
 
-```bash
-cd server
-sudo ./install.sh                         # downloads vosk-model-small-ru-0.22
-# or: sudo ./install.sh /path/to/vosk-model-dir
+```sh
+cp app/commands.json my-commands.json
+# Edit my-commands.json
+app/configure.sh <tv-ip>:5555 my-commands.json
 ```
 
-Installs to `/opt/skazhi` and runs as the `skazhi-asr` systemd service on port
-2700, announced on the LAN over mDNS. With nftables, tcp/2700 and udp/5353 are
-opened to `192.168.0.0/16`. Re-run it to update; your `commands.json` is kept.
+A successful import prints `result=-1`. The app stores the override locally
+across restarts and upgrades. To restore the supplied settings, send the
+original file. The import limit is 48 KiB.
 
-```bash
-curl http://<pi-ip>:2700/health           # {"ok": true}
-journalctl -u skazhi-asr -f               # what it heard, live
-```
-
-Optional settings go to `/etc/default/skazhi` (then `sudo systemctl restart skazhi-asr`):
-
-| Variable | Default | |
-|---|---|---|
-| `SKAZHI_ADVERTISE_IP` | address of the default route | LAN address to announce; set it if the host's default route is a VPN |
-| `SKAZHI_PORT` | `2700` | HTTP port |
-| `SKAZHI_LOG_LEVEL` | `INFO` | `DEBUG` also shows mDNS internals |
-| `SKAZHI_MODEL`, `SKAZHI_COMMANDS` | next to the script | Vosk model directory, commands file |
-
-### 2. App (TV)
-
-Download `skazhi.apk` from [Releases](https://github.com/bobrynya/skazhi/releases/latest), then:
-
-```bash
-app/deploy.sh <tv-ip>:5555 ~/Downloads/skazhi.apk   # install, grant mic, enable the service
-```
-
-The app finds the server by itself; hold the voice button and talk. If your
-network blocks mDNS (multicast filtering, Wi-Fi client isolation), set the
-address by hand:
-
-```bash
-adb shell am broadcast -n ru.home.skazhi/.SetServer --es url http://<pi-ip>:2700
-```
-
-To build
-the APK yourself: Android cmdline-tools (build-tools 34, platform 34) and a JDK,
-then `app/build.sh`.
-
-## Adding commands
-
-Edit `/opt/skazhi/commands.json` on the server and save: it is picked up on the
-next command, no restart or rebuild. A broken edit is logged and the previous
-version stays in use.
+Each entry in `commands` has a list of phrases and a single action. For example,
+add this entry to open another app:
 
 ```json
 { "phrases": ["кинопоиск"], "launch": "ru.kinopoisk.tv" }
 ```
 
-A command is a list of phrases plus one action:
-
 | Action | Argument |
 |---|---|
-| `launch` | package name; `launch_verbs` («запусти», «открой», «включи») are prepended automatically |
-| `volume` | `up`, `down`, `mute` |
-| `key` | media key, e.g. `KEYCODE_MEDIA_PAUSE` |
-| `global` | `home`, `back`, `lock` |
+| `launch` | Installed package name |
+| `volume` | `up`, `down`, `mute` or `unmute` |
+| `key` | Android media key, e.g. `KEYCODE_MEDIA_PAUSE` |
+| `global` | `home`, `back` or `lock` |
 
-The `search` block sets the prefixes («найди», «поищи») and the app that gets
-the rest of the phrase as a search query.
+A search prefix at the start of a phrase takes priority. The rest becomes
+the query for `search.package`. Otherwise the longest matching whole phrase
+wins. The matcher ignores case and punctuation and treats е and ё alike.
+«запусти ютуб» works because it contains «ютуб». No list of launch verbs is needed.
 
-Phrases must use words from the Vosk model's vocabulary: Vosk silently drops
-unknown words. For example, «спотифай» isn't in it, so it's written as «спот и
-фай». `trigger_scan_code` is the voice button's scancode (63 here; find yours
-with `adb shell getevent`: it prints codes in hex, `003f` = 63).
+`trigger_scan_code` is the voice button. Identify yours with `adb shell getevent`
+(hex `003f` is decimal 63). The firmware must still receive this key for the mic
+to work. Other keys in `buttons` use the same actions as commands, for example
+`{"scan_code":41,"launch":"top.rootu.lampa"}`. Each binding takes over that key
+and runs once per press. Avoid binding essential navigation keys.
 
-### Buttons
+## Build and test
 
-`buttons` binds other remote buttons to the same actions, no voice needed:
+Use Bash, JDK 17, Android SDK platform 34 and build-tools 34.0.0, plus curl,
+shasum, tar with bzip2, zip and unzip. Set `ANDROID_HOME` or `ANDROID_SDK`.
 
-```json
-"buttons": [ { "scan_code": 41, "launch": "top.rootu.lampa" } ]
+```sh
+app/build.sh
+app/deploy.sh <tv-ip>:5555
 ```
 
-Here the TV button (scancode 41, otherwise unused on this remote) opens Lampa.
-A bound button is taken over by skazhi: the TV no longer sees it. The bindings
-are cached on the TV, so they work while the server is down. An edit reaches the
-TV after the next voice command or press of an already bound button (a newly
-added button starts working from the press after that). A button can't reuse the voice
-button's scancode.
+The first build downloads pinned dependencies and checks SHA-256 hashes.
+Later builds reuse `app/.deps/`. The script runs host tests, compiles Java
+with lint and doclint, signs `app/skazhi.apk` and checks the packaged model,
+native libraries and permissions. No Gradle is required.
 
-## Tested on
+## How it works
 
-Xiaomi TV (MediaTek, China firmware, no GMS) with its Bluetooth voice remote, and
-a Raspberry Pi 4. Other TVs may differ in the button scancode, package names and
-how the remote mic is routed. Reports and PRs are welcome.
-
----
+The service records 16 kHz mono PCM from the remote using
+`VOICE_RECOGNITION`. It pads gaps in Bluetooth audio bursts with silence.
+After release, [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) decodes
+the buffer with a [Russian Zipformer model](https://huggingface.co/alphacep/vosk-model-small-ru).
+The service keeps one model in memory, matches text locally and runs the
+action. It doesn't save the audio or log transcripts. The selected search app
+receives the query through an explicit Android intent.
 
 ## По-русски
 
-**skazhi** — офлайн-голосовое управление телевизором Xiaomi с китайской
-прошивкой (без Google, без Play Market, без XiaoAI) через микрофон родного пульта.
-Зажимаешь кнопку микрофона, говоришь «запусти ютуб», «сделай громче» или «найди
-матрица» — телевизор выполняет. Распознавание речи — Vosk на Raspberry Pi в
-домашней сети, без облака и без root.
+**Скажи** — голосовое управление Android TV на русском. Распознавание работает
+на самом телевизоре. Модель и команды уже внутри APK. Google и отдельный
+компьютер для распознавания не нужны.
 
-Умеет: запуск приложений (YouTube, Lampa, Spotify, любое по имени пакета),
-громкость, пауза и перемотка, «домой» / «назад», поиск фильма в Lampa голосом,
-выключение телевизора. Команды настраиваются в `commands.json`.
-
-Подойдёт, если голосовой поиск на Mi TV / Xiaomi TV с китайской прошивкой не
-работает, а Google Assistant поставить нельзя.
+Включи сетевую отладку, установи приложение через `app/deploy.sh` и дождись
+загрузки модели. Зажми микрофон на пульте, скажи «открой ютуб» и отпусти.
+«Найди матрица» откроет поиск в Lampa. Кнопка TV запускает Lampa без голоса.
+Свои команды можно загрузить через `app/configure.sh`. После настройки выключи ADB.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). See [third-party notices](app/NOTICE.txt) for the model and runtime libraries.

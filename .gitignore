@@ -1,13 +1,9 @@
-# build artifacts
+# Android build and downloaded dependencies
+app/.deps/
 app/build/
 app/*.apk
-# large model (downloaded by server/install.sh)
-server/model/
-# python
-server/venv/
-**/__pycache__/
-# local captures / scratch
+app/*.idsig
+# Local recordings
 *.pcm
 *.wav
-app/*.idsig
 .DS_Store

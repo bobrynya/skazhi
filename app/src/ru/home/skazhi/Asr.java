@@ -1,95 +1,47 @@
 package ru.home.skazhi;
 
-import android.util.Log;
-import org.json.JSONObject;
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
+import android.content.res.AssetManager;
+import com.k2fsa.sherpa.onnx.OfflineModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineRecognizer;
+import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
+import com.k2fsa.sherpa.onnx.OfflineStream;
+import com.k2fsa.sherpa.onnx.OfflineTransducerModelConfig;
 
-/** HTTP client for the skazhi server ({@code server/asr_server.py}). */
-public final class Asr {
-    static final String TAG = "skazhi";
+/** One Russian Zipformer per service. Load, decode and release on the same worker. */
+final class Asr implements AutoCloseable {
+    private final OfflineRecognizer engine;
 
-    private Asr() {}
+    Asr(AssetManager assets) {
+        OfflineTransducerModelConfig transducer = new OfflineTransducerModelConfig();
+        transducer.setEncoder("encoder.int8.onnx");
+        transducer.setDecoder("decoder.onnx");
+        transducer.setJoiner("joiner.int8.onnx");
+        OfflineRecognizerConfig config = new OfflineRecognizerConfig();
+        OfflineModelConfig model = config.getModelConfig();
+        model.setTransducer(transducer);
+        model.setTokens("tokens.txt");
+        model.setNumThreads(1);
+        model.setProvider("cpu");
+        engine = new OfflineRecognizer(assets, config);
+    }
 
-    /** The server's answer to one utterance. */
-    public static final class Result {
-        /** Transcript restricted to the command phrases. */
-        public final String text;
-        /** Unrestricted transcript. */
-        public final String free;
-        /** {@code launch}, {@code volume}, {@code key}, {@code global}, {@code search}, or {@code null} if nothing matched. */
-        public final String action;
-        /** Action argument: package name, volume direction, key name or global action. */
-        public final String arg;
-        /** Search query for {@code search}, otherwise {@code null}. */
-        public final String query;
-
-        Result(JSONObject o) {
-            text = o.optString("text", "");
-            free = o.optString("free", "");
-            action = o.isNull("action") ? null : o.optString("action");
-            arg = o.isNull("arg") ? null : o.optString("arg");
-            query = o.isNull("query") ? null : o.optString("query");
+    /** Decode one complete utterance after closing the microphone. */
+    String recognize(byte[] pcm) {
+        if (pcm.length == 0) return "";
+        float[] samples = new float[pcm.length / 2];
+        for (int i = 0; i < samples.length; i++) {
+            int value = (pcm[2 * i] & 255) | (pcm[2 * i + 1] << 8);
+            samples[i] = value / 32768f;
         }
-
-        @Override public String toString() { return action + ":" + arg + (query != null ? " q=" + query : ""); }
-    }
-
-    /**
-     * Sends one utterance to the server; it transcribes and matches it against its commands.json.
-     *
-     * <p>Blocking network call: never run it on the main thread.
-     *
-     * @param server base URL, e.g. {@code http://192.168.88.241:2700}
-     * @param pcm    raw 16 kHz mono PCM16 audio
-     * @return the server's answer, or {@code null} if the server is unreachable or failed
-     */
-    public static Result recognize(String server, byte[] pcm) {
-        // two Vosk passes over up to 10 s of audio on a Pi
-        JSONObject o = call(server + "/recognize", pcm, 15000);
-        return o == null ? null : new Result(o);
-    }
-
-    /**
-     * Fetches the app config from the server: {@code trigger_scan_code} and {@code buttons}.
-     *
-     * @param server base URL
-     * @return the {@code /config} reply, or {@code null} if the server is unreachable
-     */
-    public static JSONObject config(String server) {
-        return call(server + "/config", null, 3000);
-    }
-
-    /** POSTs {@code body} (or GETs if {@code null}) and parses the JSON reply; {@code null} on any failure. */
-    private static JSONObject call(String url, byte[] body, int readTimeoutMs) {
-        HttpURLConnection c = null;
+        OfflineStream stream = engine.createStream();
         try {
-            c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(3000);
-            c.setReadTimeout(readTimeoutMs);
-            if (body != null) {
-                c.setDoOutput(true);
-                c.setRequestMethod("POST");
-                c.setRequestProperty("Content-Type", "application/octet-stream");
-                c.setFixedLengthStreamingMode(body.length);
-                try (OutputStream os = c.getOutputStream()) { os.write(body); }
-            }
-            int code = c.getResponseCode();
-            InputStream in = code < 400 ? c.getInputStream() : c.getErrorStream();
-            ByteArrayOutputStream bo = new ByteArrayOutputStream();
-            byte[] b = new byte[4096]; int n;
-            while (in != null && (n = in.read(b)) > 0) bo.write(b, 0, n);
-            String reply = bo.toString("UTF-8");
-            if (code >= 400) { Log.e(TAG, url + " -> " + code + ": " + reply); return null; }
-            return new JSONObject(reply);
-        } catch (Throwable t) {
-            Log.e(TAG, url, t);
-            return null;
+            stream.acceptWaveform(samples, Recorder.RATE);
+            engine.decode(stream);
+            return engine.getResult(stream).getText().trim();
         } finally {
-            if (c != null) c.disconnect();
+            stream.release();
         }
     }
+
+    @Override public void close() { engine.release(); }
 }

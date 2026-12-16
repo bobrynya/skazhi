@@ -1,4 +1,4 @@
-# Push a tag like v0.2.0: builds skazhi.apk and attaches it to a GitHub release.
+# Push a v* tag: builds skazhi.apk and attaches it to a GitHub release.
 name: release
 on:
   push:
